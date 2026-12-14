@@ -25,50 +25,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate Scoop manifest schema and URLs
-        run: |
-          python3 - <<'PY'
-          import json
-          import pathlib
-          import re
-          import urllib.request
+      - name: Run Scoop manifest validator unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
 
-          manifest_path = pathlib.Path("bucket/logbrew.json")
-          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-
-          for key in ("version", "description", "homepage", "license", "architecture", "bin", "checkver", "autoupdate"):
-              assert key in manifest and manifest[key], f"missing required field: {key}"
-
-          version = manifest["version"]
-          assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version), f"invalid version: {version}"
-          assert manifest["homepage"] == "https://logbrew.co", f"unexpected homepage: {manifest['homepage']}"
-          assert manifest["license"] == "MIT", f"unexpected license: {manifest['license']}"
-          assert manifest["bin"] == "logbrew.exe", f"unexpected bin: {manifest['bin']}"
-
-          arch64 = manifest["architecture"]["64bit"]
-          url = arch64["url"]
-          expected_hash = arch64["hash"]
-          expected_url = f"https://github.com/LogBrewCo/cli/releases/download/v{version}/logbrew-cli-x86_64-pc-windows-msvc.zip"
-          assert url == expected_url, f"unexpected url: {url}"
-          assert re.fullmatch(r"[0-9a-f]{64}", expected_hash), f"invalid sha256 hash: {expected_hash}"
-
-          assert manifest["checkver"].get("github") == "https://github.com/LogBrewCo/cli", "unexpected checkver.github"
-          auto_url = manifest["autoupdate"]["architecture"]["64bit"]["url"]
-          assert auto_url == "https://github.com/LogBrewCo/cli/releases/download/v$version/logbrew-cli-x86_64-pc-windows-msvc.zip", f"unexpected autoupdate url: {auto_url}"
-          assert manifest["autoupdate"]["hash"]["url"] == "$url.sha256", "unexpected autoupdate hash url"
-
-          head_req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "logbrew-scoop-bucket-ci"})
-          with urllib.request.urlopen(head_req, timeout=30) as resp:
-              assert resp.status == 200, f"zip HEAD returned {resp.status}"
-
-          sha_req = urllib.request.Request(f"{url}.sha256", headers={"User-Agent": "logbrew-scoop-bucket-ci"})
-          with urllib.request.urlopen(sha_req, timeout=30) as resp:
-              assert resp.status == 200, f"sha256 GET returned {resp.status}"
-              sha_text = resp.read().decode("utf-8").strip()
-          actual_hash = sha_text.split()[0].lower()
-          assert actual_hash == expected_hash, f"hash mismatch: {actual_hash} != {expected_hash}"
-          print(f"Validated {manifest_path} for v{version} ({expected_hash})")
-          PY
+      - name: Validate Scoop manifest schema and live release checksum
+        run: python3 tests/validate_manifest.py
 
       - name: Run public guard tests
         run: bash scripts/test-public-guard.sh
