@@ -2,7 +2,8 @@ name: Native linters
 
 # Runs strictly non-stylistic native linters and syntax checks: ruff for Python,
 # tombi for TOML, ShellCheck for shell scripts, actionlint for GitHub Actions
-# workflows, JSON syntax checks for Scoop manifests, and the suppression guard.
+# workflows, Hadolint for Dockerfiles, JSON syntax checks for Scoop manifests,
+# and the suppression guard.
 on:
   pull_request:
   push:
@@ -33,3 +34,9 @@ jobs:
 
       - name: Check for inline lint or type suppressions
         run: bash scripts/check-suppressions.sh
+
+      - name: Lint Dockerfiles with Hadolint
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: .clusterfuzzlite/Dockerfile
+          failure-threshold: warning
